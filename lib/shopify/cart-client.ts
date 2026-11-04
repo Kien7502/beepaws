@@ -7,8 +7,11 @@ import {
   GQL_CART_LINES_ADD,
   GQL_CART_LINES_UPDATE,
   GQL_CART_LINES_REMOVE,
+  GQL_CART_ATTRIBUTES,
+  GQL_CART_ATTRIBUTES_UPDATE,
   buildReturnAttributes,
 } from "./mutations";
+import { cartHasUtm, readUtm, utmAttributes, withUtm, type Utm } from "@/lib/attribution";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -181,10 +184,28 @@ export async function getCart(cartId: string): Promise<ShopifyCart | null> {
 export async function createCart(lines: AddLineInput[]): Promise<ShopifyCart> {
   const data = await storefrontPost<{
     cartCreate: { cart: RawCart; userErrors: { message: string }[] };
-  }>(GQL_CART_CREATE, { lines: toApiLines(lines), attributes: buildReturnAttributes() });
+  }>(GQL_CART_CREATE, {
+    lines: toApiLines(lines),
+    attributes: [...buildReturnAttributes(), ...utmAttributes(readUtm())],
+  });
   const { cart, userErrors } = data.cartCreate;
   if (userErrors.length) throw new Error(userErrors[0].message);
   return mapCart(cart);
+}
+
+/** Puts the remembered ad tags on a cart made before this visit (lib/attribution.ts).
+ *  Read first: cartAttributesUpdate replaces every attribute, the kit-shipping record
+ *  and return_url included, so those are written back unchanged. */
+export async function syncCartUtm(cartId: string, utm: Utm): Promise<void> {
+  const data = await storefrontPost<{
+    cart: { attributes: { key: string; value: string | null }[] } | null;
+  }>(GQL_CART_ATTRIBUTES, { cartId });
+  if (!data.cart || cartHasUtm(data.cart.attributes, utm)) return;
+  const res = await storefrontPost<{
+    cartAttributesUpdate: { userErrors: { message: string }[] };
+  }>(GQL_CART_ATTRIBUTES_UPDATE, { cartId, attributes: withUtm(data.cart.attributes, utm) });
+  const errs = res.cartAttributesUpdate.userErrors;
+  if (errs.length) throw new Error(errs[0].message);
 }
 
 export async function addCartLines(

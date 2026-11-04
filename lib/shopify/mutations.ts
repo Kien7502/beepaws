@@ -103,3 +103,18 @@ export const GQL_CART_LINES_REMOVE = `
     }
   }
 `;
+
+// Ad attribution (lib/attribution.ts): read and rewrite a cart's attributes.
+export const GQL_CART_ATTRIBUTES = `
+  query CartAttributes($cartId: ID!) {
+    cart(id: $cartId) { attributes { key value } }
+  }
+`;
+
+export const GQL_CART_ATTRIBUTES_UPDATE = `
+  mutation CartAttributesUpdate($cartId: ID!, $attributes: [AttributeInput!]!) {
+    cartAttributesUpdate(cartId: $cartId, attributes: $attributes) {
+      userErrors { field message }
+    }
+  }
+`;

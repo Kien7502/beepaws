@@ -53,14 +53,16 @@ export class UnsellableLinesError extends Error {}
 
 /** Checkout means "exactly these lines": always a FRESH cart. Reusing a
  * persistent cart and adding lines (the old merge flow) made every buy-now
- * stack onto up to 14 days of previous test lines at Shopify checkout. */
+ * stack onto up to 14 days of previous test lines at Shopify checkout.
+ * `extraAttributes` = the visitor's ad tags (lib/attribution.ts). */
 export async function createCartWithLines(
   lines: CheckoutLine[],
+  extraAttributes: { key: string; value: string }[] = [],
 ): Promise<{ cartId: string; checkoutUrl: string }> {
   const res = await shopifyFetch<CartOpResult>({
     query: CART_CREATE,
     variables: {
-      input: { lines, attributes: buildReturnAttributes() },
+      input: { lines, attributes: [...buildReturnAttributes(), ...extraAttributes] },
     },
     cache: "no-store",
   });

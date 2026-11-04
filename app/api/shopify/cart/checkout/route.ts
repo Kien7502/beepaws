@@ -6,6 +6,7 @@ import {
 } from "@/lib/shopify/storefront-cart";
 import { buildStorefrontCartPermalinkFromLines } from "@/lib/shopify/cart-permalink";
 import { ensureKitShippingCode } from "@/lib/shopify/kit-shipping";
+import { utmAttributes, utmFromCookieHeader } from "@/lib/attribution";
 
 const VARIANT_GID = /^gid:\/\/shopify\/ProductVariant\/\d+$/;
 const SELLING_PLAN_GID = /^gid:\/\/shopify\/SellingPlan\/\d+$/;
@@ -65,7 +66,9 @@ export async function POST(req: Request) {
     // Fresh cart with exactly the posted lines. The old flow merged into a
     // cart persisted in a 14-day cookie — every buy-now stacked onto all the
     // previous ones, so Shopify checkout showed items from earlier sessions.
-    const { cartId, checkoutUrl } = await createCartWithLines(lines);
+    // The visitor's ad tags (remembered in a cookie on landing) go on the cart → the order.
+    const utm = utmAttributes(utmFromCookieHeader(req.headers.get("cookie")));
+    const { cartId, checkoutUrl } = await createCartWithLines(lines, utm);
     // A kit bought straight away gets its free-shipping code before checkout
     // opens (lib/shopify/kit-shipping.ts). Never blocks the purchase.
     await ensureKitShippingCode(cartId).catch((e) => console.warn("[kit-shipping]", e instanceof Error ? e.message : e));

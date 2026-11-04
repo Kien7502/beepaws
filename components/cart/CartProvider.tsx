@@ -17,8 +17,10 @@ import {
   addCartLines,
   updateCartLine,
   removeCartLine,
+  syncCartUtm,
   type ShopifyCart,
 } from "@/lib/shopify/cart-client";
+import { captureUtm, readUtm } from "@/lib/attribution";
 
 // ─── Storage keys ─────────────────────────────────────────────────────────────
 
@@ -335,14 +337,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [isCartLoading, setIsCartLoading] = useState(false);
   // Free shipping on kits: after every cart change the server attaches, renews
   // or removes this cart's code (app/api/cart/kit-shipping). Calls run one at a
-  // time, so two can't each create a code for the same cart.
+  // time, so two can't each create a code for the same cart. The ad-tag sync
+  // below rides the same chain: both rewrite ALL of the cart's attributes
+  // (read, then write back), so they must never interleave.
   const [kitShipping, setKitShipping] = useState<{ cartId: string; code: string; endsAt: string } | null>(null);
-  const kitSyncChain = useRef<Promise<void>>(Promise.resolve());
+  const cartAttrChain = useRef<Promise<void>>(Promise.resolve());
   const kitCartId = shopifyCart?.id ?? null;
   const syncKitShipping = useCallback((): Promise<void> => {
     const cartId = kitCartId;
     if (!cartId) return Promise.resolve();
-    const run = kitSyncChain.current.then(async () => {
+    const run = cartAttrChain.current.then(async () => {
       try {
         const res = await fetch("/api/cart/kit-shipping", {
           method: "POST",
@@ -355,8 +359,27 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         /* keep what we had — no code just means standard shipping */
       }
     });
-    kitSyncChain.current = run;
+    cartAttrChain.current = run;
     return run;
+  }, [kitCartId]);
+  // Ad attribution (lib/attribution.ts): remember the landing page's utm_* tags,
+  // and put them on a cart made before this visit (new carts get them when
+  // created). Checkout awaits syncKitShipping, which queues behind this.
+  useEffect(() => {
+    captureUtm();
+  }, []);
+  const utmSynced = useRef<string | null>(null);
+  useEffect(() => {
+    const utm = readUtm();
+    if (!kitCartId || !utm) return;
+    const sig = `${kitCartId}|${JSON.stringify(utm)}`;
+    if (utmSynced.current === sig) return;
+    utmSynced.current = sig;
+    cartAttrChain.current = cartAttrChain.current.then(() =>
+      syncCartUtm(kitCartId, utm).catch(() => {
+        utmSynced.current = null; // try again on the next cart change
+      }),
+    );
   }, [kitCartId]);
   const kitLinesSig = shopifyCart
     ? `${shopifyCart.id}|${shopifyCart.lines.map((l) => `${l.merchandiseId}x${l.quantity}`).join(",")}`
