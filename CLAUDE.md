@@ -112,6 +112,7 @@ All colors and shadows are CSS variables in `app/globals.css` under `@theme inli
 | `SHOPIFY_ADMIN_CLIENT_ID` + `SHOPIFY_ADMIN_CLIENT_SECRET` | Yes* | Alternative OAuth client credentials |
 | `NEXT_PUBLIC_SHOPIFY_STOREFRONT_ACCESS_TOKEN` | Optional | Enables live Shopify cart sync + drawer checkout URL |
 | `NEXT_PUBLIC_SITE_URL` | Optional | Canonical URL base for SEO metadata / og:url |
+| `NEXT_PUBLIC_META_PIXEL_ID` | Optional | Overrides the Pixel ID in `lib/meta-pixel.ts` (tests); the real ID lives in that file |
 | `NEXT_PUBLIC_SHOPIFY_ONLINE_STORE_URL` | Optional | Custom storefront domain for cart-permalink fallback |
 | `SHOPIFY_WEBHOOK_SECRET` | Optional | HMAC secret for the `/api/revalidate` webhook |
 | `REVALIDATE_SECRET` | Optional | Token for manual `POST /api/revalidate?secret=…` |
@@ -180,6 +181,18 @@ renders today's built-in defaults — so wiring them is post-launch, not a block
   opted-out visitors — so ANY tracker/pixel (Meta is planned) must be gated on `optedOut()` from
   `lib/privacy-choice.ts`, and the page text updated when one is added.** Phones: the legal row wraps onto two
   lines (`max-w-[17rem]`) — one row ran under the fixed scroll-to-top button.
+- **Meta Pixel** (2026-11-04, `lib/meta-pixel.ts` + `components/analytics/MetaPixel.tsx`): PageView (every page,
+  client navigations included), ViewContent (PDP) and AddToCart (CartProvider `addItem`). **No InitiateCheckout /
+  Purchase here** — those happen on Shopify's checkout and Shopify's Facebook & Instagram app reports them to the
+  same Pixel; sending them too would count them twice. **OFF while `PIXEL_ID` in `lib/meta-pixel.ts` is ""**
+  (the owner's Pixel ID is public — paste it there; `NEXT_PUBLIC_META_PIXEL_ID` overrides it, for tests). Never
+  loads/sends when `optedOut()` (checked on EVERY event, so the opt-out button stops it at once), in development,
+  or on `/preview/*`. `autoConfig` off (no automatic button-click/metadata events), no advanced matching.
+  `/privacy-choices` names the Pixel (and that Shopify's checkout reports purchases, outside this opt-out) only
+  while the ID is set. content_ids = product handles. Verified 2026-11-04 on production builds with every Meta
+  request blocked (fbq queue inspected): dummy ID → autoConfig off before init, PageView ×2 across a client
+  navigation, ViewContent $49.95, AddToCart $49.95, privacy text; opted-out cookie, GPC and the mid-visit opt-out
+  → nothing; no ID → no fbq, no request, "no trackers" text. Not yet with a real Pixel (Events Manager's Test events).
 - **Store details** (2026-10-21) — `beepaws.store_info` shop metafield (admin Settings → Store
   details): the contact page's support email, read by `lib/shopify/store-info.ts` under the `store`
   cache tag (allowed by `/api/revalidate`); no address → the page points to the order confirmation email.

@@ -29,6 +29,7 @@ import { ProductMediaSync } from "@/components/product/ProductMediaSync";
 import RevealObserver from "@/components/RevealObserver";
 import { kitShippingEnabled } from "@/lib/shopify/kit-shipping";
 import { HANDLING_DAYS, SHIPS_TO, STANDARD_RATE, TRANSIT_DAYS } from "@/lib/store-policy";
+import { PixelViewContent } from "@/components/analytics/MetaPixel";
 import type { FaqItem } from "@/types/metafields";
 
 type FullProduct = Awaited<ReturnType<typeof getFullProductForPage>>;
@@ -394,6 +395,7 @@ export async function ProductPageView({
         // early and let the rest of the string execute as page HTML/script.
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
+      <PixelViewContent handle={product.handle} name={product.title} value={Number(displayPriceAmount)} currency={currency} />
 
       {/* Below-fold sections fade/rise in as they enter the viewport (same
           IntersectionObserver + .ds-reveal system as the homepage). The hero

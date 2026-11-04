@@ -21,6 +21,7 @@ import {
   type ShopifyCart,
 } from "@/lib/shopify/cart-client";
 import { captureUtm, readUtm } from "@/lib/attribution";
+import { trackPixel } from "@/lib/meta-pixel";
 
 // ─── Storage keys ─────────────────────────────────────────────────────────────
 
@@ -508,9 +509,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   // ── addItem ───────────────────────────────────────────────────────────────
 
   const addItem = useCallback((next: LocalCartItem) => {
+    const addedQty = Math.max(1, next.quantity || 1);
     setLastAddedAt(Date.now());
-    setLastAddedQuantity(Math.max(1, next.quantity || 1));
+    setLastAddedQuantity(addedQty);
     setDrawerOpen(true);
+    // Meta Pixel (lib/meta-pixel.ts) — a no-op while it's off or the visitor opted out.
+    trackPixel("AddToCart", {
+      content_ids: [next.productHandle],
+      content_type: "product",
+      content_name: next.productTitle,
+      contents: [{ id: next.productHandle, quantity: addedQty }],
+      value: Number(next.unitPriceAmount) * addedQty,
+      currency: next.currencyCode,
+    });
 
     // Remember a bundle line's components (keyed by merchandiseId) so the cart
     // can list them; survives the Shopify sync that rebuilds the lines.

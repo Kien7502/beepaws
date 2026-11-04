@@ -7,6 +7,7 @@ import { CartProvider } from "@/components/cart/CartProvider";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { ScrollToTopButton } from "@/components/ui/ScrollToTopButton";
 import { SiteChrome } from "@/components/layout/SiteChrome";
+import { MetaPixel } from "@/components/analytics/MetaPixel";
 import { activeSeason } from "@/lib/theme";
 import { LEGAL_POLICIES, getLegalPolicies } from "@/lib/shopify/policies";
 
@@ -76,6 +77,8 @@ export default async function RootLayout({
           <SiteChrome>
             <ScrollToTopButton />
           </SiteChrome>
+          {/* Ads measurement; off until the Pixel ID is set, never for opted-out visitors. */}
+          <MetaPixel />
         </CartProvider>
       </body>
     </html>
