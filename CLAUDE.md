@@ -184,7 +184,7 @@ renders today's built-in defaults — so wiring them is post-launch, not a block
 - **Meta Pixel** (2026-11-04, `lib/meta-pixel.ts` + `components/analytics/MetaPixel.tsx`): PageView (every page,
   client navigations included), ViewContent (PDP) and AddToCart (CartProvider `addItem`). **No InitiateCheckout /
   Purchase here** — those happen on Shopify's checkout and Shopify's Facebook & Instagram app reports them to the
-  same Pixel; sending them too would count them twice. **OFF while `PIXEL_ID` in `lib/meta-pixel.ts` is ""**
+  same Pixel; sending them too would count them twice. **ON since 2026-11-06: `PIXEL_ID` = `1915331432969971`** (dataset "BeePaws"; "" = off)
   (the owner's Pixel ID is public — paste it there; `NEXT_PUBLIC_META_PIXEL_ID` overrides it, for tests). Never
   loads/sends when `optedOut()` (checked on EVERY event, so the opt-out button stops it at once), in development,
   or on `/preview/*`. `autoConfig` off (no automatic button-click/metadata events), no advanced matching.
@@ -192,7 +192,10 @@ renders today's built-in defaults — so wiring them is post-launch, not a block
   while the ID is set. content_ids = product handles. Verified 2026-11-04 on production builds with every Meta
   request blocked (fbq queue inspected): dummy ID → autoConfig off before init, PageView ×2 across a client
   navigation, ViewContent $49.95, AddToCart $49.95, privacy text; opted-out cookie, GPC and the mid-visit opt-out
-  → nothing; no ID → no fbq, no request, "no trackers" text. Not yet with a real Pixel (Events Manager's Test events).
+  → nothing; no ID → no fbq, no request, "no trackers" text. **Real Pixel verified 2026-11-06** (production build on
+  localhost, owner's browser): Events Manager → Test events showed PageView, ViewContent and AddToCart, all "Processed",
+  from Browser. Test events refuses a localhost URL for its button, but events still arrived. Repeat on www.beepaws.com
+  after the launch merge.
 - **Store details** (2026-10-21) — `beepaws.store_info` shop metafield (admin Settings → Store
   details): the contact page's support email, read by `lib/shopify/store-info.ts` under the `store`
   cache tag (allowed by `/api/revalidate`); no address → the page points to the order confirmation email.

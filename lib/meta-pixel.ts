@@ -13,7 +13,7 @@
 import { optedOut } from "@/lib/privacy-choice";
 
 /** The Pixel (dataset) ID from Events Manager. Public — it's in every page's source. "" = off. */
-const PIXEL_ID = "";
+const PIXEL_ID = "1915331432969971";
 /** NEXT_PUBLIC_META_PIXEL_ID (inlined at build) overrides it — for tests. */
 export const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID?.trim() || PIXEL_ID;
 
