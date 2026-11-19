@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node tools/env-vault.mjs run next dev",
+    "keys": "node tools/env-vault.mjs",
+    "build:local": "node tools/env-vault.mjs run next build --webpack",
+    "start:local": "node tools/env-vault.mjs run next start",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint"

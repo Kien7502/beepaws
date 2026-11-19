@@ -105,6 +105,19 @@ All colors and shadows are CSS variables in `app/globals.css` under `@theme inli
 
 ## Environment variables
 
+**Local keys are encrypted (2026-11-19, owner).** On this machine `.env.local` exists only as `.env.local.enc`
+(Windows DPAPI, CurrentUser scope + an app "entropy", via PowerShell, no native module): `tools/env-vault.mjs`.
+`npm run dev` = `node tools/env-vault.mjs run next dev` decrypts in memory and passes the keys to Next as environment
+variables (a variable set in the shell wins, like Next's own rule); no plain file is written. `npm run keys -- lock |
+unlock | list`. **Local production checks: `npm run build:local` + `npm run start:local -- -p 3005`** (plain `next
+build` / `next start` would run WITHOUT the keys here). `npm run build` is unchanged for Vercel and CI. Another
+machine / Windows account / reset profile can't decrypt the file: the keys come back from the password manager or
+Shopify (Dev Dashboard client secret; the admin's Settings → Provisioning → Ensure storefront token). Why: `.env.local`
+held the Shopify Admin client secret of the app the admin tool also uses (customer + order scopes) in plain text.
+Lives in `tools/`, not `scripts/` (gitignored). Verified: 20 checks on fake keys (round trip, quotes, shell
+precedence, exit codes, merge after unlock, a damaged vault refuses to start, pass-through without a vault), then the
+real file locked (7 keys) and the product page rendered from Shopify through `npm run dev` on :3007.
+
 | Variable | Required | Purpose |
 |----------|----------|---------|
 | `NEXT_PUBLIC_SHOPIFY_STORE_DOMAIN` | Yes | `*.myshopify.com` — hostname for both Admin and Storefront APIs |

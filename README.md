@@ -47,7 +47,13 @@ To bump deliberately: `npm install --save-exact next@<version> eslint-config-nex
 
 ## Environment
 
-Create `.env.local`:
+Create `.env.local`, then encrypt it (Windows): `npm run keys -- lock`. That turns it into `.env.local.enc`, readable
+only by your Windows account on this computer, and wipes the plain file; `npm run dev` decrypts it in memory each time
+(`tools/env-vault.mjs`). `npm run keys -- unlock` writes a plain copy back for editing (lock again after), `npm run keys
+-- list` shows the key names. For a local production check use `npm run build:local` / `npm run start:local`; plain
+`npm run build` (Vercel, CI) never touches the vault. Without a `.env.local.enc` (macOS, CI) everything works as before.
+
+The keys:
 
 ```env
 SHOPIFY_SHOP_DOMAIN=shop_name.myshopify.com
