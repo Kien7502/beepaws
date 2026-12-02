@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import {
   createCartWithLines,
   UnsellableLinesError,
@@ -71,7 +71,7 @@ export async function POST(req: Request) {
     const { cartId, checkoutUrl } = await createCartWithLines(lines, utm);
     // A kit bought straight away gets its free-shipping code before checkout
     // opens (lib/shopify/kit-shipping.ts). Never blocks the purchase.
-    await ensureKitShippingCode(cartId).catch((e) => console.warn("[kit-shipping]", e instanceof Error ? e.message : e));
+    await ensureKitShippingCode(cartId, after).catch((e) => console.warn("[kit-shipping]", e instanceof Error ? e.message : e));
 
     const res = NextResponse.json({ checkoutUrl, cartId });
     // Clear the legacy merge-cart cookie so the stale accumulated cart is

@@ -266,13 +266,28 @@ async function sweepExpired() {
 
 export type KitShippingState = { code: string; endsAt: string } | null;
 
+/** Runs work after the answer has gone out — the routes pass Next's `after()`. */
+export type DeferFn = (task: () => Promise<unknown>) => void;
+
+/** Clean-up the shopper doesn't wait for: deleting the codes a cart no longer
+ *  holds and sweeping expired ones. Best effort either way — a code no cart
+ *  holds can't be used by anyone and is swept once it expires. Deferred with
+ *  `after()` since 2026-12-02: run inline, it made replacing a code take 4.9s
+ *  (measured live), past the 4s the cart drawer then waited before checkout. */
+async function cleanUp(task: () => Promise<unknown>, defer?: DeferFn) {
+  const safe = () => task().catch((e) => console.warn("[kit-shipping] clean-up:", e instanceof Error ? e.message : e));
+  if (defer) defer(safe);
+  else await safe();
+}
+
 /**
  * Makes the cart's kit shipping code right for what's in it now: attached when
  * it holds a kit (fresh if the kit total changed or the code is near expiry),
  * removed and deleted when it doesn't, nothing when the feature is off.
- * Returns the code on the cart, or null.
+ * Returns the code on the cart, or null. `defer` (the route's `after`) moves
+ * the clean-up past the answer; without it everything runs before returning.
  */
-export async function ensureKitShippingCode(cartId: string): Promise<KitShippingState> {
+export async function ensureKitShippingCode(cartId: string, defer?: DeferFn): Promise<KitShippingState> {
   if (!hasAdminApiCredentials()) return null;
   const [config, cart] = await Promise.all([readConfig(), readCart(cartId)]);
   if (!cart) return null;
@@ -288,7 +303,7 @@ export async function ensureKitShippingCode(cartId: string): Promise<KitShipping
     if (ours.length) {
       await setCartCodes(cartId, others);
       await setCartRecord(cartId, cart.attributes, null);
-      await deleteCodes(ours.map((d) => d.code));
+      await cleanUp(() => deleteCodes(ours.map((d) => d.code)), defer);
     }
     return null;
   }
@@ -317,7 +332,9 @@ export async function ensureKitShippingCode(cartId: string): Promise<KitShipping
     throw e;
   }
   await setCartRecord(cartId, cart.attributes, fresh);
-  await deleteCodes(ours.map((d) => d.code)).catch(() => {});
-  await sweepExpired().catch(() => {});
+  await cleanUp(async () => {
+    await deleteCodes(ours.map((d) => d.code)).catch(() => {});
+    await sweepExpired();
+  }, defer);
   return { code: fresh.code, endsAt: fresh.endsAt };
 }

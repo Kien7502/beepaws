@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { ensureKitShippingCode } from "@/lib/shopify/kit-shipping";
 
 // The browser cart calls this after every change and right before checkout:
@@ -37,7 +37,8 @@ export async function POST(req: Request) {
   }
   if (!CART_GID.test(cartId)) return NextResponse.json({ error: "cartId must be a Shopify cart id" }, { status: 400 });
   try {
-    return NextResponse.json({ kitShipping: await ensureKitShippingCode(cartId) });
+    // Deleting replaced / expired codes runs after the answer (`after`).
+    return NextResponse.json({ kitShipping: await ensureKitShippingCode(cartId, after) });
   } catch (e) {
     // Never block the cart over this: no code just means standard shipping.
     console.warn("[kit-shipping]", e instanceof Error ? e.message : e);

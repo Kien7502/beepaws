@@ -75,9 +75,12 @@ export function CartDrawer() {
     setCheckoutError(null);
     if (checkoutUrl) {
       // The cart's free-shipping-on-kits code must match what's in it before
-      // checkout opens; capped at 4s so a slow call never strands the shopper.
+      // checkout opens; capped at 8s so a slow call never strands the shopper.
+      // Usually a quick no-op: the cart syncs the code after each change. 8s,
+      // not 4 (2026-12-02): replacing a code took 4.9s live, and giving up
+      // early can cost a kit buyer $10 shipping; a slow call only costs a wait.
       setCheckoutLoading(true);
-      await Promise.race([syncKitShipping(), new Promise((r) => setTimeout(r, 4000))]);
+      await Promise.race([syncKitShipping(), new Promise((r) => setTimeout(r, 8000))]);
       window.location.href = checkoutUrl;
       return;
     }

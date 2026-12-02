@@ -336,18 +336,29 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   >(KIT_KEY, {});
   const [hydrated, setHydrated] = useState(false);
   const [isCartLoading, setIsCartLoading] = useState(false);
-  // Free shipping on kits: after every cart change the server attaches, renews
-  // or removes this cart's code (app/api/cart/kit-shipping). Calls run one at a
-  // time, so two can't each create a code for the same cart. The ad-tag sync
-  // below rides the same chain: both rewrite ALL of the cart's attributes
-  // (read, then write back), so they must never interleave.
+  // Free shipping on kits: after every cart change SHOPIFY HAS CONFIRMED, the
+  // server attaches, renews or removes this cart's code (app/api/cart/kit-shipping).
+  // Calls run one at a time, so two can't each create a code for the same cart.
+  // The ad-tag sync below rides the same chain: both rewrite ALL of the cart's
+  // attributes (read, then write back), so they must never interleave.
   const [kitShipping, setKitShipping] = useState<{ cartId: string; code: string; endsAt: string } | null>(null);
   const cartAttrChain = useRef<Promise<void>>(Promise.resolve());
   const kitCartId = shopifyCart?.id ?? null;
+  // Bumped each time Shopify confirms a change to the cart (restore, add,
+  // quantity, remove): the kit-shipping sync below keys on it. It used to key on
+  // the cart's lines as SHOWN, which change at once (the optimistic update) — so
+  // the server read the cart before the new kit had reached Shopify, and when
+  // Shopify's answer arrived the lines looked the same and nothing asked again.
+  // Measured live 2026-12-02: device, then a kit → no code; + a second kit → a
+  // code for the first kit's total. Checkout re-syncs, but a shopper who added
+  // a kit to a non-empty cart could reach it without free shipping.
+  const [confirmedRev, setConfirmedRev] = useState(0);
   const syncKitShipping = useCallback((): Promise<void> => {
-    const cartId = kitCartId;
-    if (!cartId) return Promise.resolve();
     const run = cartAttrChain.current.then(async () => {
+      // The cart id as of NOW (a sync queued behind another may run after the
+      // cart was replaced or cleared), not as of when the sync was asked for.
+      const cartId = readCartId();
+      if (!cartId) return;
       try {
         const res = await fetch("/api/cart/kit-shipping", {
           method: "POST",
@@ -362,7 +373,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     });
     cartAttrChain.current = run;
     return run;
-  }, [kitCartId]);
+  }, []);
   // Ad attribution (lib/attribution.ts): remember the landing page's utm_* tags,
   // and put them on a cart made before this visit (new carts get them when
   // created). Checkout awaits syncKitShipping, which queues behind this.
@@ -382,14 +393,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       }),
     );
   }, [kitCartId]);
-  const kitLinesSig = shopifyCart
-    ? `${shopifyCart.id}|${shopifyCart.lines.map((l) => `${l.merchandiseId}x${l.quantity}`).join(",")}`
-    : "";
+  // 400ms after the last confirmed change, so a burst of changes makes one call.
   useEffect(() => {
-    if (!kitLinesSig) return;
+    if (!confirmedRev) return;
     const t = setTimeout(() => void syncKitShipping(), 400);
     return () => clearTimeout(t);
-  }, [kitLinesSig, syncKitShipping]);
+  }, [confirmedRev, syncKitShipping]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [lastAddedAt, setLastAddedAt] = useState(0);
   const [lastAddedQuantity, setLastAddedQuantity] = useState(0);
@@ -483,6 +492,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             const cart = await getCart(cartId);
             if (cart) {
               setShopifyCart(cart);
+              setConfirmedRev((n) => n + 1);
             } else {
               // Cart expired on Shopify's side
               clearCartId();
@@ -657,6 +667,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           }
 
           writeCartId(updated.id);
+          setConfirmedRev((n) => n + 1);
           // Only commit if no later op is pending — see inFlightCount note.
           if (inFlightCount.current <= 1) {
             const ordered = reorderLikePrev(updated, shopifyCartRef.current);
@@ -729,6 +740,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
               quantity <= 0
                 ? await removeCartLine(cartId, lineId)
                 : await updateCartLine(cartId, lineId, quantity);
+            setConfirmedRev((n) => n + 1);
             // Skip a stale response: a newer updateQuantity for this line has
             // superseded us (its own op commits the latest state). Without this,
             // an old quantity's response briefly overrides the user's new value.
@@ -805,6 +817,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
       try {
         const updated = await removeCartLine(cartId, lineId);
+        setConfirmedRev((n) => n + 1);
         if (inFlightCount.current <= 1) {
           const ordered = reorderLikePrev(updated, shopifyCartRef.current);
           setShopifyCart(ordered);
